@@ -79,16 +79,21 @@ export function identityCard(p) {
     row('Visibilidade', p.perfil_publico ? 'Toda a staff' : 'Privado')));
 }
 
+const TIMELINE_VISIBLE = 5;
+
+/** Mais recentes primeiro; o que passar de 5 fica recolhido. */
 export function timelineCard({ entrou_em: joined, mudancas }) {
   const events = [
-    joined && { at: joined, text: 'Entrou na staff' },
+    // O cadastro pode ser mais novo que mudanças antigas (membro recadastrado): por isso a ordem é por data.
+    joined && { at: joined, text: 'Cadastro na Central' },
     ...mudancas.map((m) => ({ at: m.em, text: `De ${roleLabel(m.de)} para ${roleLabel(m.para)}` })),
-  ].filter(Boolean);
+  ].filter(Boolean).sort((a, b) => new Date(b.at) - new Date(a.at));
+  const list = (items) => h('ol', { class: 'perfil-timeline' }, items.map((e) => h('li', {},
+    h('span', { class: 'perfil-when' }, formatDate(e.at)), h('strong', {}, e.text))));
+  const older = events.slice(TIMELINE_VISIBLE);
   return block('perfil-trajetoria', 'Linha do tempo', 'history',
-    events.length
-      ? h('ol', { class: 'perfil-timeline' }, events.map((e) => h('li', {},
-        h('span', { class: 'perfil-when' }, formatDate(e.at)), h('strong', {}, e.text))))
-      : h('p', { class: 'panel-text' }, 'Nada registrado ainda.'));
+    events.length ? list(events.slice(0, TIMELINE_VISIBLE)) : h('p', { class: 'panel-text' }, 'Nada registrado ainda.'),
+    older.length > 0 && h('details', { class: 'perfil-older' }, h('summary', {}, `Ver anteriores (${older.length})`), list(older)));
 }
 
 export function shortcutsCard(app) {
