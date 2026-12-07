@@ -84,3 +84,23 @@ export const MEETING_KIND_LABELS = Object.freeze({ criada: 'Criou', convocado: '
 
 /** Quem pode ver este perfil (a mesma conta do banco): público, o próprio dono ou a gestão. */
 export const canSeeProfile = ({ publico, self, manager }) => Boolean(publico || self || manager);
+
+/** Dia em Brasília (AAAA-MM-DD) de um instante. */
+const brasiliaDay = (at) => new Date(new Date(at).getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * Linha do tempo resumida, uma entrada por dia, da mais recente para a mais antiga.
+ * Várias mudanças no mesmo dia viram uma só: do primeiro cargo ao último (total = quantas foram).
+ */
+export function timelineDays({ entrou_em: joined, mudancas = [] } = {}) {
+  const days = new Map();
+  for (const m of [...mudancas].sort((a, b) => new Date(a.em) - new Date(b.em))) {
+    const day = brasiliaDay(m.em);
+    const entry = days.get(day);
+    if (entry) Object.assign(entry, { para: m.para, total: entry.total + 1 });
+    else days.set(day, { day, de: m.de, para: m.para, total: 1 });
+  }
+  const list = [...days.values()];
+  if (joined) list.push({ day: brasiliaDay(joined), cadastro: true });
+  return list.sort((a, b) => b.day.localeCompare(a.day) || Number(Boolean(a.cadastro)) - Number(Boolean(b.cadastro)));
+}

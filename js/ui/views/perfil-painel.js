@@ -4,7 +4,7 @@ import { h, icon } from '../dom.js';
 import { formatDate } from '../components.js';
 import { formatMeetingDate } from '../../core/agenda.js';
 import { ROLE_LIST, roleLabel } from '../../core/permissions.js';
-import { CITY_CLASSES } from '../../core/perfil.js';
+import { CITY_CLASSES, timelineDays } from '../../core/perfil.js';
 
 const ROLE_ICONS = Object.freeze({
   allowlist: 'file-check', lore: 'book', suporte: 'users', moderador: 'shield-lock',
@@ -79,21 +79,38 @@ export function identityCard(p) {
     row('Visibilidade', p.perfil_publico ? 'Toda a staff' : 'Privado')));
 }
 
-const TIMELINE_VISIBLE = 5;
+const TIMELINE_VISIBLE = 4;
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const levelOf = (code) => ROLE_LIST.find((r) => r.code === code)?.level ?? 0;
 
-/** Mais recentes primeiro; o que passar de 5 fica recolhido. */
-export function timelineCard({ entrou_em: joined, mudancas }) {
-  const events = [
-    // O cadastro pode ser mais novo que mudanças antigas (membro recadastrado): por isso a ordem é por data.
-    joined && { at: joined, text: 'Cadastro na Central' },
-    ...mudancas.map((m) => ({ at: m.em, text: `De ${roleLabel(m.de)} para ${roleLabel(m.para)}` })),
-  ].filter(Boolean).sort((a, b) => new Date(b.at) - new Date(a.at));
-  const list = (items) => h('ol', { class: 'perfil-timeline' }, items.map((e) => h('li', {},
-    h('span', { class: 'perfil-when' }, formatDate(e.at)), h('strong', {}, e.text))));
-  const older = events.slice(TIMELINE_VISIBLE);
+function timelineItem(e) {
+  const [year, month, day] = e.day.split('-');
+  let title = 'Cadastro na Central';
+  let detail = 'Início do registro na equipe';
+  let tag = ['inicio', '✦ Entrada'];
+  if (!e.cadastro) {
+    const diff = levelOf(e.para) - levelOf(e.de);
+    title = roleLabel(e.para);
+    detail = diff === 0 ? 'Voltou ao mesmo cargo' : `Antes: ${roleLabel(e.de)}`;
+    if (e.total > 1) detail += ` · ${e.total} mudanças no dia`;
+    tag = diff > 0 ? ['subiu', '↑ Promoção'] : diff < 0 ? ['mudou', '↓ Mudança'] : ['mudou', '● Ajuste'];
+  }
+  return h('li', { class: 'perfil-tl-item', dataset: { tipo: tag[0] } },
+    h('time', { class: 'perfil-tl-date', datetime: e.day },
+      h('strong', {}, day), h('span', {}, `${MONTHS[Number(month) - 1]} ${year}`)),
+    h('div', { class: 'perfil-tl-card' },
+      h('div', { class: 'perfil-tl-text' }, h('strong', {}, title), h('span', {}, detail)),
+      h('span', { class: 'perfil-tl-tag' }, tag[1])));
+}
+
+/** Uma linha por dia, mais recentes primeiro; o histórico antigo fica recolhido. */
+export function timelineCard(trajetoria) {
+  const days = timelineDays(trajetoria);
+  const list = (items) => h('ol', { class: 'perfil-timeline' }, items.map(timelineItem));
+  const older = days.slice(TIMELINE_VISIBLE);
   return block('perfil-trajetoria', 'Linha do tempo', 'history',
-    events.length ? list(events.slice(0, TIMELINE_VISIBLE)) : h('p', { class: 'panel-text' }, 'Nada registrado ainda.'),
-    older.length > 0 && h('details', { class: 'perfil-older' }, h('summary', {}, `Ver anteriores (${older.length})`), list(older)));
+    days.length ? list(days.slice(0, TIMELINE_VISIBLE)) : h('p', { class: 'panel-text' }, 'Nada registrado ainda.'),
+    older.length > 0 && h('details', { class: 'perfil-older' }, h('summary', {}, `Ver histórico completo (+${older.length})`), list(older)));
 }
 
 export function shortcutsCard(app) {
