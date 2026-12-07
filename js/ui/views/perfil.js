@@ -3,15 +3,17 @@
 // Texto do banco entra sempre como nó de texto (h()); o Markdown dos procedimentos passa por render-md.js.
 import { h, icon, toast } from '../dom.js';
 import { formatDate, roleBadge, teamBadge } from '../components.js';
+import { brasiliaToday } from '../../core/escalas.js';
 import { MEETING_STATUS_LABELS, formatMeetingDate, meetingStatus } from '../../core/agenda.js';
 import { AREA_ROLE_LABELS, describeAreaEvent } from '../../core/areas.js';
 import {
-  BANNER_PALETTE, DEFAULT_BANNER, PROFILE_ERRORS, PROFILE_LIMITS, initialsOf, safeAvatar, safeBanner, validateProfileEdit,
+  BANNER_PALETTE, PROFILE_ERRORS, PROFILE_LIMITS, initialsOf, nextAppointment, safeAvatar, safeBanner, validateProfileEdit,
 } from '../../core/perfil.js';
 import { renderRichMarkdownInto } from '../../core/render-md.js';
 import { SCORE_FIELDS, receivedAverages, scoreAverage, scoreBand } from '../../core/diretoria.js';
 import { attachFormDraft } from '../draft.js';
 import { formField, showFieldErrors } from './gabarito.js';
+import { appointmentCard, identityCard, roleRow, shortcutsCard, sheetRows, timelineCard, workBars } from './perfil-painel.js';
 import { renderMessage } from './message.js';
 
 const HISTORY_PAGE = 20;
@@ -41,49 +43,44 @@ export function renderPerfil(app, discordId) {
   }
   const target = discordId || app.state.staff.discord_id;
   let alive = true;
-  const ctx = { profile: null, tab: 'areas', history: null, editing: false, score: null, received: null };
+  const ctx = { profile: null, tab: 'areas', history: null, editing: false, score: null, received: null, panel: null, next: null };
 
   const root = h('div', { class: 'main-inner perfil-page' }, h('p', { class: 'panel-text' }, 'Carregando…'));
   app.els.main.replaceChildren(root);
 
-  /* ---------- cabeçalho ---------- */
-  function drawHeader() {
+  /* ---------- ficha (coluna da esquerda) ---------- */
+  function drawSheet() {
     const p = ctx.profile;
     const banner = h('div', { class: 'perfil-banner', 'aria-hidden': 'true' });
     banner.style.setProperty('--perfil-cor', safeBanner(p.banner_color));
-    return h('header', { class: 'perfil-head' },
+    return h('header', { class: 'perfil-sheet' },
       banner,
-      h('div', { class: 'perfil-id' },
-        avatarEl(p, app.state.session?.user?.avatar_url),
-        h('div', { class: 'perfil-id-info' },
-          h('h1', { class: 'perfil-name page-title', tabindex: '-1' }, p.display_name),
-          h('p', { class: 'perfil-badges' }, roleBadge(p.role), (p.teams ?? []).map(teamBadge),
-            !p.active && h('span', { class: 'badge badge--revisar' }, 'Inativo')),
-          h('p', { class: 'perfil-discord' }, 'Discord ID ', h('code', { class: 'staff-id' }, p.discord_id))),
-        p.self && h('button', {
-          type: 'button', class: 'btn', id: 'perfil-edit-btn',
-          onclick: () => { ctx.editing = !ctx.editing; draw(); },
-        }, icon('pencil'), ctx.editing ? 'Fechar edição' : 'Editar perfil')),
-      !p.perfil_publico && h('p', { class: 'banner banner--warn', id: 'perfil-private-note' },
-        '⚠ Perfil privado: visível apenas para você e gestores.'),
+      avatarEl(p, app.state.session?.user?.avatar_url),
+      h('div', { class: 'perfil-sheet-name' },
+        h('h1', { class: 'perfil-name page-title', tabindex: '-1' }, p.display_name),
+        h('p', { class: 'perfil-badges' }, roleBadge(p.role), (p.teams ?? []).map(teamBadge),
+          !p.active && h('span', { class: 'badge badge--revisar' }, 'Inativo'))),
       h('p', { class: 'perfil-bio', id: 'perfil-bio' }, p.bio || (p.self ? 'Escreva algo sobre você em "Editar perfil".' : 'Sem apresentação.')),
-      p.entrou_em && h('p', { class: 'perfil-since' }, `Na staff desde ${formatDate(p.entrou_em)}`),
+      sheetRows(p, ctx.panel),
       // Painel da Diretoria (plano 10): média das últimas 3 avaliações marcadas como visíveis. Só o dono e a Diretoria recebem.
       ctx.score && h('p', { class: 'perfil-since perfil-nota', id: 'perfil-nota' },
-        `★ Nota da Diretoria: ${String(ctx.score.media.toFixed(1)).replace('.', ',')} (${ctx.score.total === 1 ? '1 avaliação' : `média das últimas ${ctx.score.total} avaliações`})`));
+        `★ Nota da Diretoria: ${String(ctx.score.media.toFixed(1)).replace('.', ',')} (${ctx.score.total === 1 ? '1 avaliação' : `média das últimas ${ctx.score.total} avaliações`})`),
+      p.self && h('button', {
+        type: 'button', class: 'btn btn--block', id: 'perfil-edit-btn',
+        onclick: () => { ctx.editing = !ctx.editing; draw(); },
+      }, icon('pencil'), ctx.editing ? 'Fechar edição' : 'Editar perfil'));
   }
 
-  /* ---------- números ---------- */
-  function drawStats() {
-    const p = ctx.profile;
-    const card = (key, label, value) => h('div', { class: 'perfil-stat', dataset: { stat: key } },
-      h('span', { class: 'perfil-stat-value' }, value == null ? '–' : String(value)),
-      h('span', { class: 'perfil-stat-label' }, label));
-    return h('section', { class: 'perfil-stats', 'aria-label': 'Números' },
-      card('reunioes_criadas', 'Reuniões criadas', p.stats.reunioes_criadas),
-      card('reunioes_convocado', 'Reuniões convocado', p.stats.reunioes_convocado),
-      card('procedimentos', 'Procedimentos', p.stats.procedimentos),
-      card('acoes', 'Ações no histórico', p.stats.acoes));
+  async function chooseClass(select) {
+    select.disabled = true;
+    const r = await app.adapter.setMyClass(select.value);
+    if (!alive) return;
+    select.disabled = false;
+    if (r.error) { select.value = ctx.panel.classe ?? ''; app.reportError(r.error, 'Não foi possível salvar a classe.'); return; }
+    ctx.panel.classe = select.value || null;
+    toast('Classe salva.');
+    draw();
+    root.querySelector('#perfil-classe')?.focus({ preventScroll: true });
   }
 
   /* ---------- edição (só o dono) ---------- */
@@ -261,9 +258,17 @@ export function renderPerfil(app, discordId) {
     // replaceChildren escreveria "false" como texto: o filter tira os itens condicionais ausentes.
     root.replaceChildren(...[
       !p.self && h('a', { class: 'back', href: '#/equipe' }, icon('arrow-left'), 'Voltar'),
-      drawHeader(),
-      ctx.editing && p.self && drawEditor(),
-      drawStats(),
+      !p.perfil_publico && h('p', { class: 'banner banner--warn', id: 'perfil-private-note' },
+        '⚠ Perfil privado: visível apenas para você e gestores.'),
+      h('div', { class: 'perfil-layout' },
+        drawSheet(),
+        h('div', { class: 'perfil-main' },
+          ctx.editing && p.self && drawEditor(),
+          roleRow(p, ctx.panel, chooseClass),
+          p.self && appointmentCard(ctx.next),
+          h('div', { class: 'perfil-pair' }, workBars(p), identityCard(p)),
+          ctx.panel?.trajetoria && timelineCard(ctx.panel.trajetoria),
+          p.self && shortcutsCard(app))),
       drawTabs(),
       panel,
     ].filter(Boolean));
@@ -272,9 +277,14 @@ export function renderPerfil(app, discordId) {
   async function load() {
     const wantsScore = app.feature('diretoria') && (target === app.state.staff.discord_id || app.can('diretoria.ver'));
     const wantsReceived = app.feature('avaliacoes_area') && (target === app.state.staff.discord_id || app.can('diretoria.ver'));
-    const [r, score, received] = await Promise.all([
+    const wantsSessions = target === app.state.staff.discord_id && app.feature('escalas')
+      && (app.can('allowlist.avaliar') || app.can('escalas.gerenciar'));
+    const today = brasiliaToday();
+    const [r, score, received, extra, sessions] = await Promise.all([
       app.adapter.getProfile(target), wantsScore ? app.adapter.getDirectorScore(target) : null,
       wantsReceived ? app.adapter.listReceivedEvaluations(target) : null,
+      app.feature('perfil_painel') ? app.adapter.getProfilePanel(target) : null,
+      wantsSessions ? app.adapter.listInterviewSessions({ from: today, to: new Date(Date.parse(`${today}T12:00:00Z`) + 60 * 86_400_000).toISOString().slice(0, 10) }) : null,
     ]);
     if (!alive) return;
     ctx.score = score && !score.error ? score.data : null;
@@ -290,6 +300,8 @@ export function renderPerfil(app, discordId) {
       return;
     }
     ctx.profile = r.data;
+    ctx.panel = extra && !extra.error ? extra.data : null;
+    ctx.next = r.data.self ? nextAppointment({ meetings: r.data.reunioes, sessions: sessions?.data ?? [], me: r.data.discord_id }) : null;
     ctx.history = null;
     draw();
     root.querySelector('h1')?.focus({ preventScroll: true });

@@ -1,5 +1,6 @@
 // Perfil da staff (plano 09): funções puras. A tela, o mock e o banco (20_perfil.sql) usam as mesmas regras.
 // Mensagens das travas IGUAIS às do SQL (tests/db/banco.test.mjs confere).
+import { sessionStart } from './escalas.js';
 import { NO_EMOJI_MESSAGE, hasEmoji } from './workflow.js';
 
 export const PROFILE_LIMITS = Object.freeze({ bio: 180 });
@@ -16,7 +17,31 @@ export const PROFILE_ERRORS = Object.freeze({
   notFound: 'Perfil não encontrado.',
   private: 'Este perfil é privado: só a própria pessoa e a gestão podem ver.',
   avatar: 'Endereço de avatar inválido.',
+  classe: 'Escolha uma classe da lista.',
 });
+
+/** Classes do personagem na cidade (mesma lista do CHECK do 28_perfil_painel.sql). */
+export const CITY_CLASSES = Object.freeze([
+  'Bruxas', 'Voodoo', 'Herege', 'Vampiros', 'Lupinos', 'Succubus', 'Shadowhunter', 'Dark Witch',
+  'Sirens', 'Onis', 'Fallens', 'Banshee', 'Necromancer',
+]);
+
+/** Um compromisso continua sendo "o próximo" até 1 hora depois de começar. */
+const GRACE_MS = 3_600_000;
+const CLOSED_SESSIONS = ['cancelada', 'concluida', 'registro_pendente', 'registro_concluido'];
+
+/** O compromisso mais próximo da pessoa: reunião ou sessão de entrevista em que ela está escalada. null = nenhum. */
+export function nextAppointment({ meetings = [], sessions = [], me, now = new Date() }) {
+  const limit = new Date(now).getTime() - GRACE_MS;
+  const list = [
+    ...meetings.filter((m) => m.status !== 'concluida')
+      .map((m) => ({ kind: 'reuniao', id: m.id, title: m.title, at: new Date(m.starts_at), live: m.status === 'em_andamento' })),
+    ...sessions.filter((s) => !CLOSED_SESSIONS.includes(s.view ?? s.status) && s.participantes.some((p) => p.discord_id === me))
+      .map((s) => ({ kind: 'entrevista', id: s.id, title: 'Entrevista de allowlist', at: sessionStart(s.data_entrevista, s.horario), live: (s.view ?? s.status) === 'em_andamento' })),
+  ].filter((x) => x.live || x.at.getTime() >= limit);
+  list.sort((a, b) => Number(b.live) - Number(a.live) || a.at - b.at);
+  return list[0] ?? null;
+}
 
 export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 /** Só imagens do CDN do Discord (mesma regra do CHECK do banco). */

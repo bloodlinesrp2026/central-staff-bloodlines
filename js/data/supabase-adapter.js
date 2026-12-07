@@ -25,7 +25,7 @@ import {
   AREA_DISCORD_ID, AREA_ERRORS, AREA_MANAGE_ERRORS, AREA_ROLES, DEFAULT_AREA_COLOR, DEFAULT_TAG_COLOR, areaProcedureAccess, areaSlug, historyRange,
   pickArea, pickAreaProcedure, pickAreaTag, validateArea, validateAreaProcedure, validateAreaTag,
 } from '../core/areas.js';
-import { PROFILE_ERRORS, pickProfileEdit, safeAvatar, validateProfileEdit } from '../core/perfil.js';
+import { CITY_CLASSES, PROFILE_ERRORS, pickProfileEdit, safeAvatar, validateProfileEdit } from '../core/perfil.js';
 import {
   AREA_EVAL_ERRORS, DIRETORIA_ERRORS, SCORE_FIELDS, alignmentMeetingInput, pickDirectorEvaluation, promotionRulesError, reasonError,
   validateDirectorEvaluation, validateOccurrence,
@@ -1365,6 +1365,23 @@ export function createSupabaseAdapter({ client, redirectTo } = {}) {
       const { data, error, status } = await sb.rpc('perfil_historico', { p_discord_id: String(discordId), p_limit: limit, p_offset: offset });
       if (error) return failFrom(error, status);
       return ok({ items: data?.items ?? [], total: Number(data?.total ?? 0) });
+    },
+
+    async getProfilePanel(discordId) {
+      const { error: g } = await guard();
+      if (g) return g;
+      const { data, error, status } = await sb.rpc('perfil_painel', { p_discord_id: String(discordId) });
+      if (error) return failFrom(error, status);
+      return ok({ classe: data?.classe ?? null, trajetoria: data?.trajetoria ?? null });
+    },
+
+    async setMyClass(classe) {
+      const { error: g } = await guard();
+      if (g) return g;
+      const next = String(classe ?? '').trim();
+      if (next && !CITY_CLASSES.includes(next)) return validation({ _: PROFILE_ERRORS.classe });
+      const { error, status } = await sb.rpc('perfil_definir_classe', { p_classe: next });
+      return error ? failFrom(error, status) : ok(null);
     },
 
     async updateMyProfile(patch = {}) {

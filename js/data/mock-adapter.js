@@ -32,7 +32,7 @@ import {
   ESCALA_ERRORS, ESC_DISCORD_ERRORS, cellKey, datesInPeriod, horarioSortKey, pickEscalaConfig, sessionStart, sessionView, validateAvailability, validateEscalaConfig,
   validateOpenEscala, validatePrintFile, validateRegistro, validateRegistroEdit, validateSlots, validateSubstitution, weekdayOf, DEFAULT_ESCALA_CONFIG,
 } from '../core/escalas.js';
-import { PROFILE_ERRORS, pickProfileEdit, safeAvatar, validateProfileEdit } from '../core/perfil.js';
+import { CITY_CLASSES, PROFILE_ERRORS, pickProfileEdit, safeAvatar, validateProfileEdit } from '../core/perfil.js';
 import {
   AREA_EVAL_ERRORS, DIRETORIA_ERRORS, alignmentMeetingInput, averagesByArea, pickDirectorEvaluation, promotionRulesError, reasonError,
   receivedEvaluationView, validateDirectorEvaluation, validateOccurrence, weekOf,
@@ -2003,6 +2003,32 @@ export function createMockAdapter({
         const from = Math.max(0, Number(offset) || 0);
         const items = all.slice(from, from + size).map((e) => ({ id: e.id, acao: e.acao, entidade: e.entidade, area_nome: e.area_nome, criado_em: e.criado_em, nome: areaEventName(e) }));
         return ok({ items, total: all.length });
+      });
+    },
+
+    async getProfilePanel(discordId) {
+      return run('getProfilePanel', 'staff', async ({ staff, can }) => {
+        const target = state.staff.find((x) => x.discord_id === String(discordId));
+        const self = target?.discord_id === staff.discord_id;
+        const manager = can('equipe.gerenciar');
+        const extra = target ? (state.profiles ??= {})[target.discord_id] ?? {} : {};
+        if (!target || (!self && !manager && (!target.active || extra.perfil_publico === false))) return ok({ classe: null, trajetoria: null });
+        const trajetoria = self || can('diretoria.ver') ? {
+          entrou_em: target.created_at ?? null,
+          mudancas: state.roleHistory.filter((x) => x.membro_id === target.discord_id)
+            .map((x) => ({ de: x.cargo_anterior, para: x.cargo_novo, em: x.feito_em })),
+        } : null;
+        return ok({ classe: extra.classe ?? null, trajetoria });
+      });
+    },
+
+    async setMyClass(classe) {
+      return run('setMyClass', 'staff', async ({ staff }) => {
+        const next = String(classe ?? '').trim();
+        if (next && !CITY_CLASSES.includes(next)) return validationError({ _: PROFILE_ERRORS.classe });
+        ((state.profiles ??= {})[staff.discord_id] ??= {}).classe = next || null;
+        save();
+        return ok(null);
       });
     },
 

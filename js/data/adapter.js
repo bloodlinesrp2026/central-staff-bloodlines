@@ -350,6 +350,8 @@
  * @property {(discordId: string, o?: { limit?: number, offset?: number }) => Result<{ items: object[], total: number }>} listProfileHistory
  *           Staff. Ações da pessoa no histórico de áreas, mais recentes primeiro. Mensagens do Discord só no próprio perfil e para a gestão.
  * @property {(patch: { bio?: string, banner_color?: string, perfil_publico?: boolean }) => Result<null>} updateMyProfile    Staff. Só o próprio perfil. VALIDATION por campo.
+ * @property {(discordId: string) => Result<{ classe: string|null, trajetoria: null|{ entrou_em: string, mudancas: object[] } }>} getProfilePanel    Staff (28_perfil_painel.sql). A trajetória só vem para o dono e para diretoria.ver.
+ * @property {(classe: string) => Result<null>} setMyClass    Staff. Classe do próprio personagem na cidade (CITY_CLASSES); vazio tira.
  * @property {(url: string) => Result<null>} syncMyAvatar    Staff. Guarda o avatar do Discord (só https://cdn.discordapp.com/...) para os outros verem. Melhor esforço.
  *
  * Painel da Diretoria (21_diretoria.sql; regras em js/core/diretoria.js). Pessoas pelo Discord ID.
@@ -511,7 +513,7 @@ export const ADAPTER_METHODS = Object.freeze([
   'listCharacters', 'getCharacter', 'saveCharacter', 'setCharacterPhoto', 'addCharacterNote', 'deleteCharacterNote',
   'listRules', 'saveRule', 'deleteRule',
   'listMeetings', 'saveMeeting', 'deleteMeeting', 'checkMeetingConflict', 'startMeeting', 'endMeeting', 'announceMeeting', 'notifyMeeting',
-  'getProfile', 'listProfileHistory', 'updateMyProfile', 'syncMyAvatar',
+  'getProfile', 'listProfileHistory', 'updateMyProfile', 'syncMyAvatar', 'getProfilePanel', 'setMyClass',
   'getDiretoriaMembers', 'listDirectorEvaluations', 'saveDirectorEvaluation', 'listOccurrences', 'saveOccurrence', 'listRoleHistory',
   'changeMemberRole', 'getDiretoriaActivity', 'getPromotionRules', 'savePromotionRules', 'getDirectorScore',
   'getEvaluationsByArea', 'listReceivedEvaluations', 'callAlignment', 'listAlignments',
@@ -588,7 +590,7 @@ export const WEBHOOK_COLUMNS = Object.freeze([
 ]);
 
 /** Módulos que o banco pode ter (Staff.features). */
-export const FEATURES = Object.freeze(['agenda', 'alinhamento', 'allowlist', 'apagar', 'areas', 'aprovacao', 'auditoria', 'avaliacoes', 'avaliacoes_area', 'avaliacoes_decisoes', 'avisos', 'diretoria', 'discord_cargos', 'escalas', 'limpar_agenda', 'lore', 'perfil', 'playlists', 'produtividade', 'regras']);
+export const FEATURES = Object.freeze(['agenda', 'alinhamento', 'allowlist', 'apagar', 'areas', 'aprovacao', 'auditoria', 'avaliacoes', 'avaliacoes_area', 'avaliacoes_decisoes', 'avisos', 'diretoria', 'discord_cargos', 'escalas', 'limpar_agenda', 'lore', 'perfil', 'perfil_painel', 'playlists', 'produtividade', 'regras']);
 
 /** Campos que o cliente pode definir. Todo o resto é do servidor. */
 export const EDITABLE_FIELDS = Object.freeze([
